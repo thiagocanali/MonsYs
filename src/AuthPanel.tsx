@@ -14,9 +14,12 @@ export function AuthPanel({ onAuthenticated }: AuthPanelProps) {
   const [error, setError] = React.useState('')
   const [pending, setPending] = React.useState(false)
 
+  const submitting = React.useRef(false)
+
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (pending) return
+    if (submitting.current) return
+    submitting.current = true
     setPending(true)
     setError('')
 
@@ -26,6 +29,7 @@ export function AuthPanel({ onAuthenticated }: AuthPanelProps) {
     const validationError = validateAuthInput({ mode, email: normalizedEmail, password, name: normalizedName })
     if (validationError) {
       setError(validationError)
+      submitting.current = false
       setPending(false)
       return
     }
@@ -71,7 +75,7 @@ export function AuthPanel({ onAuthenticated }: AuthPanelProps) {
       {error && <p className="form-error" role="alert">{error}</p>}
       <button className="primary auth-submit" disabled={pending}>{pending ? 'Validando...' : mode === 'sign-in' ? 'Entrar' : 'Criar conta'}</button>
     </form>
-    <button type="button" className="link auth-switch" disabled={pending} onClick={() => { setMode(mode === 'sign-in' ? 'sign-up' : 'sign-in'); setPassword(''); setError('') }}>
+    <button type="button" className="link auth-switch" disabled={pending} onClick={() => { if (submitting.current) return; setMode(mode === 'sign-in' ? 'sign-up' : 'sign-in'); setPassword(''); setError('') }}>
       {mode === 'sign-in' ? 'Ainda não tenho acesso' : 'Já tenho uma conta'}
     </button>
   </section>
