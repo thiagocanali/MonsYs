@@ -60,6 +60,7 @@ export function AuthPanel({ onAuthenticated }: AuthPanelProps) {
     } catch {
       setError('Não foi possível conectar ao serviço de autenticação.')
     } finally {
+      submitting.current = false
       setPending(false)
     }
   }
@@ -68,10 +69,10 @@ export function AuthPanel({ onAuthenticated }: AuthPanelProps) {
     <p className="eyebrow">MONSYS CONTROL ROOM</p>
     <h1 id="auth-title">{mode === 'sign-in' ? 'Entrar no workspace' : 'Criar acesso operacional'}</h1>
     <p className="auth-copy">Acesse incidentes, agents e ações da sua organização.</p>
-    <form onSubmit={submit} noValidate>
-      {mode === 'sign-up' && <label>Nome<input value={name} onChange={event => setName(event.target.value)} autoComplete="name" required /></label>}
-      <label>Email<input value={email} onChange={event => setEmail(event.target.value)} type="email" autoComplete="email" required /></label>
-      <label>Senha<input value={password} onChange={event => setPassword(event.target.value)} type="password" autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'} minLength={8} required /></label>
+    <form onSubmit={submit} noValidate aria-busy={pending}>
+      {mode === 'sign-up' && <label>Nome<input disabled={pending} value={name} onChange={event => setName(event.target.value)} autoComplete="name" required /></label>}
+      <label>Email<input disabled={pending} value={email} onChange={event => setEmail(event.target.value)} type="email" autoComplete="email" required /></label>
+      <label>Senha<input disabled={pending} value={password} onChange={event => setPassword(event.target.value)} type="password" autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'} minLength={8} required /></label>
       {error && <p className="form-error" role="alert">{error}</p>}
       <button className="primary auth-submit" disabled={pending}>{pending ? 'Validando...' : mode === 'sign-in' ? 'Entrar' : 'Criar conta'}</button>
     </form>
