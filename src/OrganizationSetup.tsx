@@ -41,9 +41,9 @@ export function OrganizationSetup({ onCreated, onSignOut }: { onCreated: () => P
     <p className="eyebrow">PRIMEIRO ACESSO</p>
     <h1 id="organization-title">Crie sua organização</h1>
     <p className="auth-copy">O workspace separa seus incidentes, agents e regras com segurança.</p>
-    <form onSubmit={submit}>
-      <label>Nome da organização<input value={name} onChange={event => setName(event.target.value)} required /></label>
-      <label>Slug<input value={slug} onChange={event => setSlug(event.target.value)} pattern="[a-z0-9-]{3,60}" placeholder="acme-ops" required /></label>
+    <form onSubmit={submit} aria-busy={pending || signingOut}>
+      <label>Nome da organização<input disabled={pending || signingOut} value={name} onChange={event => setName(event.target.value)} required /></label>
+      <label>Slug<input disabled={pending || signingOut} value={slug} onChange={event => setSlug(event.target.value)} pattern="[a-z0-9-]{3,60}" placeholder="acme-ops" required /></label>
       {error && <p className="form-error" role="alert">{error}</p>}
       <button className="primary auth-submit" disabled={pending || signingOut}>{pending ? 'Criando...' : 'Criar workspace'}</button>
     </form>
