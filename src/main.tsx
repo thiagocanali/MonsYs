@@ -132,7 +132,7 @@ function App() {
   if (error) return <div className="auth-shell"><section className="auth-panel"><p role="alert">{error}</p><button onClick={() => void loadSession()}>Tentar novamente</button></section></div>
   if (!session) return <div className="auth-shell"><AuthPanel onAuthenticated={loadSession} /></div>
   if (organizationError) return <div className="auth-shell"><section className="auth-panel"><p role="alert">{organizationError}</p><button className="primary" onClick={() => void loadSession()}>Tentar novamente</button><button className="link" onClick={() => void signOut().catch(() => setOrganizationError('Não foi possível encerrar a sessão. Tente novamente.'))}>Sair</button></section></div>
-  if (organizations.length === 0) return <div className="auth-shell"><OrganizationSetup onCreated={async () => { await loadSession() }} /></div>
+  if (organizations.length === 0) return <div className="auth-shell"><OrganizationSetup onSignOut={signOut} onCreated={async () => { await loadSession() }} /></div>
   return <Dashboard session={session} organizations={organizations} onSignOut={signOut} />
 }
 

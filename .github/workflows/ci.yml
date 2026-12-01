@@ -49,3 +49,29 @@ jobs:
         run: npm audit --audit-level=moderate
       - name: Production build
         run: npm run build
+
+  browser-auth:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build
+      - name: Install isolated browser tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/monsys-browser" --no-save --package-lock=false playwright@1.56.1
+          "$RUNNER_TEMP/monsys-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Browser authentication contracts
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4173/ >/dev/null
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/monsys-browser/node_modules/playwright/index.mjs" node scripts/auth-browser-smoke.mjs
