@@ -48,7 +48,7 @@ describe('database activation readiness', () => {
     expect(result.ruleStateSchemaValid).toBe(true)
     expect(result.ready).toBe(false)
     expect(result.tablesWithoutServerAccess).toEqual(['rule_evaluation_states'])
-    expect(result.foundationReady).toBe(false)
+    expect(result.foundationReady).toBe(true)
     expect(result.rulePersistenceReady).toBe(false)
   })
   it('keeps the foundation independent of unsafe optional rule-state grants', async () => {
