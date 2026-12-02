@@ -3,7 +3,7 @@ import { inspectDatabaseReadiness, READINESS_SQL, REQUIRED_TABLES } from './data
 
 function inventory() {
   return REQUIRED_TABLES.map(table_name => ({
-    table_name, rls_enabled: true, browser_grants: false, server_access: true,
+    table_name, rls_enabled: true, browser_grants: false, server_access: true, runtime_role_safe: true,
     columns: table_name === 'rule_evaluation_states'
       ? ['scope_key:text', 'state:jsonb', 'updated_at:timestamp with time zone'] : [],
     primary_key: table_name === 'rule_evaluation_states' ? ['scope_key'] : ['id'],
@@ -21,6 +21,9 @@ describe('database activation readiness', () => {
     expect(READINESS_SQL).toMatch(/FROM pg_class c JOIN pg_namespace n/)
     expect(READINESS_SQL).toMatch(/c\.relname = ANY\(\$1::text\[\]\)/)
     expect(READINESS_SQL).toMatch(/acl\.grantee = 0/)
+    expect(READINESS_SQL).toContain('r.rolbypassrls')
+    expect(READINESS_SQL).toContain('login_role.rolbypassrls')
+    expect(READINESS_SQL).toContain('c.relowner = login_role.oid')
     expect(READINESS_SQL).not.toMatch(/has_table_privilege\('PUBLIC'/)
     expect(READINESS_SQL).not.toMatch(/\b(?:INSERT|UPDATE|DELETE|ALTER|DROP|TRUNCATE)\s+(?:INTO|TABLE|FROM|public\.)/i)
   })
@@ -48,6 +51,23 @@ describe('database activation readiness', () => {
     expect(result.ruleStateSchemaValid).toBe(true)
     expect(result.ready).toBe(false)
     expect(result.tablesWithoutServerAccess).toEqual(['rule_evaluation_states'])
+    expect(result.foundationReady).toBe(true)
+    expect(result.rulePersistenceReady).toBe(false)
+  })
+  it('rejects a bypassing or owner role even if the schema and table grants look complete', async () => {
+    const rows = inventory()
+    rows.find(row => row.table_name === 'user')!.runtime_role_safe = false
+    const result = await inspect(rows)
+    expect(result.runtimeRoleSafe).toBe(false)
+    expect(result.foundationReady).toBe(false)
+    expect(result.rulePersistenceReady).toBe(false)
+    expect(result.ready).toBe(false)
+  })
+  it('rejects an unsafe state-table owner even when the foundation is independently safe', async () => {
+    const rows = inventory()
+    rows.find(row => row.table_name === 'rule_evaluation_states')!.runtime_role_safe = false
+    const result = await inspect(rows)
+    expect(result.runtimeRoleSafe).toBe(false)
     expect(result.foundationReady).toBe(true)
     expect(result.rulePersistenceReady).toBe(false)
   })

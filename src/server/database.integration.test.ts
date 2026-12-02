@@ -57,8 +57,13 @@ describe.skipIf(!connectionString)('PostgreSQL authenticated operational flow', 
   })
   afterAll(async () => { await close?.(); await pool?.end() })
 
-  it('reports the migrated PostgreSQL database as ready for the owner connection', async () => {
-    expect(await inspectDatabaseReadiness(pool)).toMatchObject({ ready: true, checkedTables: 17, missingTables: [], ruleStateSchemaValid: true })
+  it('rejects table owner credentials as a runtime readiness proof', async () => {
+    // Disposable integration pool intentionally owns the schema to run migrations.
+    // Owner table access is never evidence of a restricted application principal.
+    expect(await inspectDatabaseReadiness(pool)).toMatchObject({
+      ready: false, foundationReady: false, runtimeRoleSafe: false,
+      checkedTables: 17, missingTables: [], ruleStateSchemaValid: true,
+    })
   })
 
   it('detects unsafe grants, disabled RLS and blocked roles in real PostgreSQL', async () => {
@@ -77,7 +82,7 @@ describe.skipIf(!connectionString)('PostgreSQL authenticated operational flow', 
       await client.query('ROLLBACK')
       client.release()
     }
-    expect((await inspectDatabaseReadiness(pool)).ready).toBe(true)
+    expect((await inspectDatabaseReadiness(pool)).ready).toBe(false)
   })
 
   it('signs up, persists tenant-scoped telemetry, and enforces human and agent access', async () => {
