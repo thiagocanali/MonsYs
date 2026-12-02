@@ -11,8 +11,8 @@ export const REQUIRED_TABLES = [
 export const READINESS_SQL = `
 SELECT c.relname AS table_name, c.relrowsecurity AS rls_enabled,
        EXISTS (
-         SELECT 1 FROM unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) privilege
-         WHERE has_table_privilege('PUBLIC', c.oid, privilege)
+         SELECT 1 FROM aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) acl
+         WHERE acl.grantee = 0
        ) OR EXISTS (
          SELECT 1 FROM pg_roles browser_role
           WHERE browser_role.rolname IN ('anon', 'authenticated')
