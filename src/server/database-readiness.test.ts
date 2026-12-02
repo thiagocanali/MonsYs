@@ -20,6 +20,8 @@ describe('database activation readiness', () => {
     expect(query).toHaveBeenCalledExactlyOnceWith(READINESS_SQL, [[...REQUIRED_TABLES]])
     expect(READINESS_SQL).toMatch(/FROM pg_class c JOIN pg_namespace n/)
     expect(READINESS_SQL).toMatch(/c\.relname = ANY\(\$1::text\[\]\)/)
+    expect(READINESS_SQL).toMatch(/has_table_privilege\('PUBLIC', c\.oid, privilege\)/)
+    expect(READINESS_SQL).not.toMatch(/acl\.grantee = 0/)
     expect(READINESS_SQL).not.toMatch(/\b(?:INSERT|UPDATE|DELETE|ALTER|DROP|TRUNCATE)\s+(?:INTO|TABLE|FROM|public\.)/i)
   })
   it('requires the durable table in addition to the existing foundation', async () => {
