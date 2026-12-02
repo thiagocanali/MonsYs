@@ -66,8 +66,8 @@ export async function inspectDatabaseReadiness(pool: Pick<Pool, 'query'>): Promi
     && ['scope_key:text', 'state:jsonb', 'updated_at:timestamp with time zone'].every(column => state.columns.includes(column))
     && state.primary_key.length === 1 && state.primary_key[0] === 'scope_key')
   const foundationReady = missingTables.filter(name => name !== 'rule_evaluation_states').length === 0
-    && tablesWithoutRls.length === 0 && tablesWithBrowserGrants.length === 0
-    && tablesWithoutServerAccess.length === 0
+    && result.rows.filter(row => row.table_name !== 'rule_evaluation_states')
+      .every(row => row.rls_enabled && !row.browser_grants && row.server_access)
   const rulePersistenceReady = foundationReady && !missingTables.includes('rule_evaluation_states')
     && ruleStateSchemaValid
   return {
