@@ -35,6 +35,15 @@ describe('database activation readiness', () => {
   it('accepts the complete backend-only baseline', async () => {
     expect((await inspect(inventory())).ready).toBe(true)
   })
+  it('requires server access on the durable rule-state table even with correct RLS and schema', async () => {
+    const rows = inventory()
+    const ruleState = rows.find(row => row.table_name === 'rule_evaluation_states')!
+    ruleState.server_access = false
+    const result = await inspect(rows)
+    expect(result.ruleStateSchemaValid).toBe(true)
+    expect(result.ready).toBe(false)
+    expect(result.tablesWithoutServerAccess).toEqual(['rule_evaluation_states'])
+  })
   it('rejects public grants, disabled RLS and an unusable server role', async () => {
     const rows = inventory()
     rows[0].browser_grants = true
