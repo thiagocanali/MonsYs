@@ -40,3 +40,8 @@ The adapter already exists in `src/server/rule-evaluation-state-store.ts` and it
 As inspected on 2026-11-21, the dedicated MonsYs Neon database has the first 16 tables but lacks `rule_evaluation_states`. Apply only the pending migration in isolated staging, then inject `DATABASE_CHECK_URL` and run `npm run db:check`. Exit 0 confirms the inspected schema/access prerequisites, not a full application or production approval. Test the authenticated ingestion and concurrent evaluation flow before changing the runtime flag.
 
 State persistence is transactional per scope; telemetry insertion and incident persistence are still separate transactions in the API. This adapter alone does not guarantee atomic ingestion or retry recovery. See [the current resumption report](./project-resumption-2026-11-21.md).
+
+
+## Gates separados de prontidão (Ciclo 12)
+
+O comando `npm run db:check` agora reporta `foundationReady` e `rulePersistenceReady`, além do campo histórico `ready` (equivalente ao gate estrito de persistência). O primeiro valida as 16 tabelas-base; o segundo exige também `rule_evaluation_states`, esquema, RLS, ausência de grants ao navegador e acesso da role SQL conectada. A ausência da tabela opcional não deve ser confundida com falha da fundação, mas **nunca** autoriza ativar `RULE_EVALUATION_PERSISTENCE=postgres`. A ferramenta retorna código 0 apenas quando `rulePersistenceReady` é verdadeiro. Para homologação, executar com `DATABASE_CHECK_URL` da role efetiva do runtime no staging isolado; não usar o owner como substituto. O rollback operacional é voltar `RULE_EVALUATION_PERSISTENCE` ao modo em memória, sem excluir a tabela (preservação de dados); validar perda de continuidade entre instâncias antes de qualquer cutover.
