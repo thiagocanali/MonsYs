@@ -51,6 +51,16 @@ describe('database activation readiness', () => {
     expect(result.foundationReady).toBe(false)
     expect(result.rulePersistenceReady).toBe(false)
   })
+  it('keeps the foundation independent of unsafe optional rule-state grants', async () => {
+    const rows = inventory()
+    const state = rows.find(row => row.table_name === 'rule_evaluation_states')!
+    state.browser_grants = true
+    state.server_access = false
+    const result = await inspect(rows)
+    expect(result.foundationReady).toBe(true)
+    expect(result.rulePersistenceReady).toBe(false)
+    expect(result.ready).toBe(false)
+  })
   it('rejects public grants, disabled RLS and an unusable server role', async () => {
     const rows = inventory()
     rows[0].browser_grants = true
