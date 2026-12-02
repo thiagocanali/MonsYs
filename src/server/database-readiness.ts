@@ -50,6 +50,8 @@ export interface DatabaseReadiness {
   tablesWithBrowserGrants: string[]
   tablesWithoutServerAccess: string[]
   ruleStateSchemaValid: boolean
+  foundationReady: boolean
+  rulePersistenceReady: boolean
 }
 
 export async function inspectDatabaseReadiness(pool: Pick<Pool, 'query'>): Promise<DatabaseReadiness> {
@@ -63,9 +65,14 @@ export async function inspectDatabaseReadiness(pool: Pick<Pool, 'query'>): Promi
   const ruleStateSchemaValid = Boolean(state
     && ['scope_key:text', 'state:jsonb', 'updated_at:timestamp with time zone'].every(column => state.columns.includes(column))
     && state.primary_key.length === 1 && state.primary_key[0] === 'scope_key')
+  const foundationReady = missingTables.filter(name => name !== 'rule_evaluation_states').length === 0
+    && tablesWithoutRls.length === 0 && tablesWithBrowserGrants.length === 0
+    && tablesWithoutServerAccess.length === 0
+  const rulePersistenceReady = foundationReady && !missingTables.includes('rule_evaluation_states')
+    && ruleStateSchemaValid
   return {
-    ready: !missingTables.length && !tablesWithoutRls.length && !tablesWithBrowserGrants.length
-      && !tablesWithoutServerAccess.length && ruleStateSchemaValid,
+    ready: rulePersistenceReady,
+    foundationReady, rulePersistenceReady,
     checkedTables: result.rows.length,
     missingTables, tablesWithoutRls, tablesWithBrowserGrants, tablesWithoutServerAccess, ruleStateSchemaValid,
   }
