@@ -69,7 +69,7 @@ export async function inspectDatabaseReadiness(pool: Pick<Pool, 'query'>): Promi
     && result.rows.filter(row => row.table_name !== 'rule_evaluation_states')
       .every(row => row.rls_enabled && !row.browser_grants && row.server_access)
   const rulePersistenceReady = foundationReady && !missingTables.includes('rule_evaluation_states')
-    && ruleStateSchemaValid
+    && ruleStateSchemaValid && Boolean(state?.rls_enabled && !state.browser_grants && state.server_access)
   return {
     ready: rulePersistenceReady,
     foundationReady, rulePersistenceReady,
