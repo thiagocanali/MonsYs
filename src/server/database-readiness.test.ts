@@ -28,12 +28,17 @@ describe('database activation readiness', () => {
     const result = await inspect(inventory().filter(row => row.table_name !== 'rule_evaluation_states'))
     expect(result.ready).toBe(false)
     expect(result.missingTables).toEqual(['rule_evaluation_states'])
+    expect(result.foundationReady).toBe(true)
+    expect(result.rulePersistenceReady).toBe(false)
   })
   it('does not treat an empty database as ready', async () => {
     expect((await inspect([])).missingTables).toHaveLength(17)
   })
   it('accepts the complete backend-only baseline', async () => {
-    expect((await inspect(inventory())).ready).toBe(true)
+    const result = await inspect(inventory())
+    expect(result.ready).toBe(true)
+    expect(result.foundationReady).toBe(true)
+    expect(result.rulePersistenceReady).toBe(true)
   })
   it('requires server access on the durable rule-state table even with correct RLS and schema', async () => {
     const rows = inventory()
@@ -43,6 +48,8 @@ describe('database activation readiness', () => {
     expect(result.ruleStateSchemaValid).toBe(true)
     expect(result.ready).toBe(false)
     expect(result.tablesWithoutServerAccess).toEqual(['rule_evaluation_states'])
+    expect(result.foundationReady).toBe(false)
+    expect(result.rulePersistenceReady).toBe(false)
   })
   it('rejects public grants, disabled RLS and an unusable server role', async () => {
     const rows = inventory()
@@ -54,6 +61,7 @@ describe('database activation readiness', () => {
     expect(result.tablesWithBrowserGrants).toEqual(['user'])
     expect(result.tablesWithoutRls).toEqual(['session'])
     expect(result.tablesWithoutServerAccess).toEqual(['account'])
+    expect(result.foundationReady).toBe(false)
   })
   it('checks column types and the scope primary key, not only the table name', async () => {
     const rows = inventory()
