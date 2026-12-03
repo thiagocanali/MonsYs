@@ -57,7 +57,7 @@ Entregue nesta retomada:
 
 O verificador consulta catálogos e não lê registros de clientes, aplica SQL de migração ou ativa flags. Saída 0 significa que os pré-requisitos inspecionados passaram; 1 indica bloqueios; 2 indica conexão/configuração insuficiente. Não imprime URL, credenciais ou mensagens cruas do driver. Ele não substitui comparação completa de constraints/índices de todas as tabelas nem o teste autenticado da aplicação.
 
-Para executar, injete `DATABASE_CHECK_URL` pelo gerenciador de segredos do ambiente de homologação e rode `npm run db:check`. Não cole a URL no chat ou em comandos versionados. O diagnóstico de acesso é conservador para o modelo atual: um papel com políticas RLS customizadas, mas sem acesso como owner/bypass, requer revisão específica e pode ser apontado como não pronto.
+Para executar, injete `DATABASE_CHECK_URL` pelo gerenciador de segredos do ambiente de homologação e rode `npm run db:check`. Não cole a URL no chat ou em comandos versionados. O diagnóstico distingue grants CRUD e cobertura de políticas permissivas no catálogo. Um papel restrito com políticas aplicáveis pode passar nesse pré-teste, mas ainda precisa de teste operacional e revisão do isolamento.
 
 ## Validação desta retomada
 

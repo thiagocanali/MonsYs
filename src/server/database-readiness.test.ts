@@ -3,7 +3,7 @@ import { inspectDatabaseReadiness, READINESS_SQL, REQUIRED_TABLES } from './data
 
 function inventory() {
   return REQUIRED_TABLES.map(table_name => ({
-    table_name, rls_enabled: true, browser_grants: false, server_access: true, runtime_role_safe: true,
+    table_name, rls_enabled: true, browser_grants: false, server_access: true, runtime_role_safe: true, runtime_policy_coverage: true,
     columns: table_name === 'rule_evaluation_states'
       ? ['scope_key:text', 'state:jsonb', 'updated_at:timestamp with time zone'] : [],
     primary_key: table_name === 'rule_evaluation_states' ? ['scope_key'] : ['id'],
@@ -42,6 +42,7 @@ describe('database activation readiness', () => {
     expect(result.ready).toBe(true)
     expect(result.foundationReady).toBe(true)
     expect(result.rulePersistenceReady).toBe(true)
+    expect(result.runtimePolicyAccessVerified).toBe(false)
   })
   it('requires server access on the durable rule-state table even with correct RLS and schema', async () => {
     const rows = inventory()
@@ -80,6 +81,15 @@ describe('database activation readiness', () => {
     expect(result.foundationReady).toBe(true)
     expect(result.rulePersistenceReady).toBe(false)
     expect(result.ready).toBe(false)
+  })
+  it('requires applicable permissive policies even when CRUD grants exist', async () => {
+    const rows = inventory()
+    rows.find(row => row.table_name === 'rule_evaluation_states')!.runtime_policy_coverage = false
+    const result = await inspect(rows)
+    expect(result.foundationReady).toBe(true)
+    expect(result.tablesWithoutServerAccess).toEqual([])
+    expect(result.tablesWithoutRuntimePolicyCoverage).toEqual(['rule_evaluation_states'])
+    expect(result.rulePersistenceReady).toBe(false)
   })
   it('rejects public grants, disabled RLS and an unusable server role', async () => {
     const rows = inventory()

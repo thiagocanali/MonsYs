@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { randomBytes } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import { Pool } from 'pg'
 import { inspectDatabaseReadiness } from './database-readiness.js'
@@ -64,6 +65,39 @@ describe.skipIf(!connectionString)('PostgreSQL authenticated operational flow', 
       ready: false, foundationReady: false, runtimeRoleSafe: false,
       checkedTables: 17, missingTables: [], ruleStateSchemaValid: true,
     })
+  })
+
+  it('finds grants and policy coverage for a restricted TCP login without claiming row access', async () => {
+    const role = 'db_check_fixture_' + randomBytes(8).toString('hex')
+    const password = randomBytes(24).toString('hex')
+    const url = new URL(connectionString!)
+    url.username = role
+    url.password = password
+    const runtimePool = new Pool({ connectionString: url.href, connectionTimeoutMillis: 5_000 })
+    await pool.query(`CREATE ROLE ${role} LOGIN NOBYPASSRLS PASSWORD '${password}'`)
+    try {
+      await pool.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON public.rule_evaluation_states TO ${role}`)
+      const withoutPolicy = await inspectDatabaseReadiness(runtimePool)
+      expect(withoutPolicy.tablesWithoutServerAccess).not.toContain('rule_evaluation_states')
+      expect(withoutPolicy.tablesWithoutRuntimePolicyCoverage).toContain('rule_evaluation_states')
+      await pool.query(`
+        CREATE POLICY ${role} ON public.rule_evaluation_states FOR ALL TO ${role}
+        USING (scope_key = 'db-check-fixture') WITH CHECK (scope_key = 'db-check-fixture')
+      `)
+      const { rows } = await runtimePool.query('SELECT current_user, session_user')
+      expect(rows[0]).toEqual({ current_user: role, session_user: role })
+      const result = await inspectDatabaseReadiness(runtimePool)
+      expect(result.runtimeRoleSafe).toBe(true)
+      expect(result.tablesWithoutServerAccess).not.toContain('rule_evaluation_states')
+      expect(result.tablesWithoutRuntimePolicyCoverage).not.toContain('rule_evaluation_states')
+      expect(result.runtimePolicyAccessVerified).toBe(false)
+      expect(result.ready).toBe(false) // The fixture role covers only the state table.
+    } finally {
+      await runtimePool.end()
+      await pool.query(`DROP POLICY IF EXISTS ${role} ON public.rule_evaluation_states`)
+      await pool.query(`REVOKE ALL ON public.rule_evaluation_states FROM ${role}`)
+      await pool.query(`DROP ROLE ${role}`)
+    }
   })
 
   it('detects unsafe grants, disabled RLS and blocked roles in real PostgreSQL', async () => {
