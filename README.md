@@ -2,6 +2,21 @@
 
 Console de monitoramento multiempresa em React/TypeScript, com APIs Node.js na Vercel, autenticação Better Auth e PostgreSQL.
 
+## Escopo demonstrável
+
+Projeto em desenvolvimento para aproximar engenharia de software e operação de TI.
+
+- Autorização por organização com papéis `ADMIN`, `OPERATOR` e `VIEWER`.
+- Consultas de incidentes e registros relacionados delimitadas pela organização.
+- Persistência transacional de eventos, incidentes e timeline.
+- Testes de identidade, autorização e integração com PostgreSQL.
+
+Para revisar: [fronteira de autorização](src/server/tenant-auth.ts), [persistência](src/server/operations-repository.ts) e [testes de banco](src/server/database.integration.test.ts).
+
+**Demonstração hospedada:** o endereço anteriormente cadastrado no GitHub não apresentou aplicação disponível na conferência de 03/12/2026. Até haver um endereço verificado, avalie o código e a execução local; não considere a existência de um link como prova de operação.
+
+A verificação de prontidão de banco da [PR #52](https://github.com/thiagocanali/MonsYs/pull/52) continua em revisão, distinta do código integrado à `main`. Resultados de CI devem ser consultados no [SHA/branch correspondente](https://github.com/thiagocanali/MonsYs/actions); checks de código não substituem serviços externos nem homologação hospedada.
+
 ## Desenvolvimento
 
 Requer Node.js 24 e PostgreSQL 17. Instale com `npm ci`, copie `.env.example` para `.env.local`, configure a conexão e gere um `BETTER_AUTH_SECRET` aleatório de pelo menos 32 caracteres. Segredos ficam somente no ambiente.
