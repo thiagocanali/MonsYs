@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { randomBytes } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import { Pool } from 'pg'
+import { inspectDatabaseReadiness } from './database-readiness.js'
 import { RuleEngine, createRuleEvaluationScopeKey } from '../domain/rules.js'
 
 const connectionString = process.env.TEST_DATABASE_URL
@@ -55,6 +57,67 @@ describe.skipIf(!connectionString)('PostgreSQL authenticated operational flow', 
     operations = (await import('../../api/operations.js')).handler
   })
   afterAll(async () => { await close?.(); await pool?.end() })
+
+  it('rejects table owner credentials as a runtime readiness proof', async () => {
+    // Disposable integration pool intentionally owns the schema to run migrations.
+    // Owner table access is never evidence of a restricted application principal.
+    expect(await inspectDatabaseReadiness(pool)).toMatchObject({
+      ready: false, foundationReady: false, runtimeRoleSafe: false,
+      checkedTables: 17, missingTables: [], ruleStateSchemaValid: true,
+    })
+  })
+
+  it('finds grants and policy coverage for a restricted TCP login without claiming row access', async () => {
+    const role = 'db_check_fixture_' + randomBytes(8).toString('hex')
+    const password = randomBytes(24).toString('hex')
+    const url = new URL(connectionString!)
+    url.username = role
+    url.password = password
+    const runtimePool = new Pool({ connectionString: url.href, connectionTimeoutMillis: 5_000 })
+    await pool.query(`CREATE ROLE ${role} LOGIN NOBYPASSRLS PASSWORD '${password}'`)
+    try {
+      await pool.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON public.rule_evaluation_states TO ${role}`)
+      const withoutPolicy = await inspectDatabaseReadiness(runtimePool)
+      expect(withoutPolicy.tablesWithoutServerAccess).not.toContain('rule_evaluation_states')
+      expect(withoutPolicy.tablesWithoutRuntimePolicyCoverage).toContain('rule_evaluation_states')
+      await pool.query(`
+        CREATE POLICY ${role} ON public.rule_evaluation_states FOR ALL TO ${role}
+        USING (scope_key = 'db-check-fixture') WITH CHECK (scope_key = 'db-check-fixture')
+      `)
+      const { rows } = await runtimePool.query('SELECT current_user, session_user')
+      expect(rows[0]).toEqual({ current_user: role, session_user: role })
+      const result = await inspectDatabaseReadiness(runtimePool)
+      expect(result.runtimeRoleSafe).toBe(true)
+      expect(result.tablesWithoutServerAccess).not.toContain('rule_evaluation_states')
+      expect(result.tablesWithoutRuntimePolicyCoverage).not.toContain('rule_evaluation_states')
+      expect(result.runtimePolicyAccessVerified).toBe(false)
+      expect(result.ready).toBe(false) // The fixture role covers only the state table.
+    } finally {
+      await runtimePool.end()
+      await pool.query(`DROP POLICY IF EXISTS ${role} ON public.rule_evaluation_states`)
+      await pool.query(`REVOKE ALL ON public.rule_evaluation_states FROM ${role}`)
+      await pool.query(`DROP ROLE ${role}`)
+    }
+  })
+
+  it('detects unsafe grants, disabled RLS and blocked roles in real PostgreSQL', async () => {
+    const client = await pool.connect()
+    try {
+      await client.query('BEGIN')
+      await client.query('GRANT SELECT ON public.rule_evaluation_states TO PUBLIC')
+      await client.query('ALTER TABLE public.session DISABLE ROW LEVEL SECURITY')
+      const unsafe = await inspectDatabaseReadiness(client)
+      expect(unsafe.ready).toBe(false)
+      expect(unsafe.tablesWithBrowserGrants).toContain('rule_evaluation_states')
+      expect(unsafe.tablesWithoutRls).toContain('session')
+      await client.query('SET LOCAL ROLE anon')
+      expect((await inspectDatabaseReadiness(client)).tablesWithoutServerAccess).toContain('incidents')
+    } finally {
+      await client.query('ROLLBACK')
+      client.release()
+    }
+    expect((await inspectDatabaseReadiness(pool)).ready).toBe(false)
+  })
 
   it('signs up, persists tenant-scoped telemetry, and enforces human and agent access', async () => {
     const unique = crypto.randomUUID()
