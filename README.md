@@ -53,3 +53,7 @@ Consulte a [revisão técnica e backlog priorizado](docs/engineering-review-2026
 A retomada de [21/11/2026](docs/project-resumption-2026-11-21.md) distingue o que está implementado da ativação remota. O adaptador PostgreSQL já existe; sua flag exige homologação e a quarta migração no banco alvo.
 
 Injete `DATABASE_CHECK_URL` pelo gerenciador de segredos da homologação e execute `npm run db:check`. O comando só consulta catálogos, não aplica migrations nem altera a configuração da aplicação. Códigos: 0 = pré-requisitos inspecionados aprovados, 1 = bloqueios encontrados, 2 = configuração/conexão indisponível. `runtimePolicyAccessVerified` é sempre falso neste pré-teste. As concessões e a cobertura de políticas no catálogo não demonstram seus predicados. Valide operações autorizadas e isolamento entre organizações na aplicação com o papel real antes de qualquer ativação.
+
+## Execução em containers (laboratório local)
+
+A Vercel permanece como hospedagem principal. Para executar o runtime Node.js standalone em um ambiente local descartável, consulte [runtime standalone e Docker Compose](docs/standalone-runtime.md). Esse Compose inicializa um PostgreSQL local novo com as migrations do repositório; não o conecte a bancos remotos ou de produção.
