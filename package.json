@@ -9,7 +9,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "db:check": "node scripts/check-database.mjs"
+    "db:check": "node scripts/check-database.mjs",
+    "build:server": "tsc -p tsconfig.server.json",
+    "start": "node dist-server/server/standalone.js"
   },
   "devDependencies": {
     "@types/node": "26.6.3",
