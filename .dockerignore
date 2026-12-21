@@ -1,0 +1,12 @@
+.git
+.github
+node_modules
+dist
+dist-server
+coverage
+.vercel
+work
+.env
+.env.*
+!.env.example
+npm-debug.log*
