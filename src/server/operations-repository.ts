@@ -50,7 +50,7 @@ export async function ingestTelemetryWithRule(
   scopeKey: string,
 ): Promise<AtomicTelemetryIngestionResult> {
   const store = new PostgresRuleEvaluationStateStore(pool)
-  return store.transactWithEffect(scopeKey, async (current, client) => {
+  return store.transactWithEffect<AtomicTelemetryIngestionResult>(scopeKey, async (current, client) => {
     const inserted = await client.query(
       'INSERT INTO telemetry_samples (id, organization_id, device_id, metric, value, recorded_at) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (organization_id, id) DO NOTHING RETURNING id',
       [sample.id, sample.organizationId, sample.deviceId, sample.metric, sample.value, sample.recordedAt],
