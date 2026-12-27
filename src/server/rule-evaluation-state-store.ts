@@ -53,12 +53,24 @@ export class PostgresRuleEvaluationStateStore implements RuleEvaluationStateStor
     scopeKey: string,
     operation: (current: RuleEvaluationState | undefined) => RuleEvaluationStateMutation<T>,
   ): Promise<T> {
+    return this.transactWithEffect(scopeKey, async current => operation(current))
+  }
+
+  /**
+   * Runs a domain transition and its related database writes under the same
+   * scope lock and PostgreSQL transaction. The effect must use the supplied
+   * client; opening another pool connection would break atomicity.
+   */
+  async transactWithEffect<T>(
+    scopeKey: string,
+    operation: (current: RuleEvaluationState | undefined, client: PoolClient) => Promise<RuleEvaluationStateMutation<T>>,
+  ): Promise<T> {
     return this.withScopeLock(scopeKey, async client => {
       const selected = await client.query<{ state: unknown }>(
         'SELECT state FROM public.rule_evaluation_states WHERE scope_key = $1 FOR UPDATE',
         [scopeKey],
       )
-      const mutation = operation(decodeState(selected.rows[0]?.state))
+      const mutation = await operation(decodeState(selected.rows[0]?.state), client)
       if (mutation.state) {
         await client.query(
           'INSERT INTO public.rule_evaluation_states (scope_key, state, updated_at) VALUES ($1, $2::jsonb, now()) ON CONFLICT (scope_key) DO UPDATE SET state = EXCLUDED.state, updated_at = EXCLUDED.updated_at',
