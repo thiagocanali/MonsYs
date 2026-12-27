@@ -198,6 +198,9 @@ describe.skipIf(!connectionString)('PostgreSQL authenticated operational flow', 
   })
 
   it('commits telemetry, rule state, event, incident and timeline exactly once on retry', async () => {
+    // The preceding authorization test intentionally downgraded this member to VIEWER.
+    // Restore the fixture's write role explicitly before exercising ingestion.
+    await pool.query("UPDATE organization_members SET role='ADMIN' WHERE organization_id=$1 AND user_id=$2", [organizationId, userId])
     const suffix = crypto.randomUUID()
     const sampleId = `atomic-${suffix}`
     const rule = {
@@ -239,11 +242,12 @@ describe.skipIf(!connectionString)('PostgreSQL authenticated operational flow', 
     const title = `Atomic rollback ${suffix}`
     await pool.query(`
       CREATE OR REPLACE FUNCTION public.reject_atomic_ingestion_test()
-      RETURNS trigger LANGUAGE plpgsql AS $
+      RETURNS trigger LANGUAGE plpgsql AS $function$
       BEGIN
         IF NEW.title = '${title}' THEN RAISE EXCEPTION 'forced atomic ingestion failure'; END IF;
         RETURN NEW;
-      END $;
+      END;
+      $function$;
     `)
     await pool.query('CREATE TRIGGER reject_atomic_ingestion_test BEFORE INSERT ON public.events FOR EACH ROW EXECUTE FUNCTION public.reject_atomic_ingestion_test()')
     try {
