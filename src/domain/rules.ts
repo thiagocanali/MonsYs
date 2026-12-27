@@ -94,32 +94,39 @@ export function evaluateCondition(operator: Operator, value: number, threshold: 
   return value === threshold
 }
 
+export function evaluateRuleTransition(
+  rule: Rule,
+  sample: MetricSample,
+  previousState: RuleEvaluationState | undefined,
+  now = sample.timestamp,
+): RuleEvaluationStateMutation<RuleEvaluation> {
+  validateRule(rule)
+  validateMetricSample(sample)
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new ValidationError('Evaluation time must be a valid date')
+  if (previousState?.lastSampleAt && sample.timestamp < previousState.lastSampleAt) {
+    return { state: previousState, result: { matched: false, activeSince: previousState.activeSince, reason: 'Out-of-order sample ignored' } }
+  }
+  if (sample.metric !== rule.metric) return { state: undefined, result: { matched: false, reason: 'Metric does not match rule' } }
+  if (!evaluateCondition(rule.operator, sample.value, rule.threshold)) return { state: { lastSampleAt: sample.timestamp, triggered: false }, result: { matched: false, reason: 'Condition is not satisfied' } }
+
+  const since = previousState?.activeSince ?? sample.timestamp
+  const alreadyTriggered = previousState?.triggered ?? false
+  const durationSatisfied = (now.getTime() - since.getTime()) / 1000 >= rule.duration
+  const matched = durationSatisfied && !alreadyTriggered
+  const state = { activeSince: since, lastSampleAt: sample.timestamp, triggered: alreadyTriggered || matched }
+  const reason = matched
+    ? 'Condition and duration are satisfied; alert triggered'
+    : alreadyTriggered && durationSatisfied
+      ? 'Condition remains satisfied; alert was already triggered'
+      : 'Condition is satisfied but duration is not complete'
+  return { state, result: { matched, activeSince: since, reason } }
+}
+
 export class RuleEngine {
   constructor(private readonly stateStore: RuleEvaluationStateStore = new InMemoryRuleEvaluationStateStore()) {}
 
   async evaluate(rule: Rule, sample: MetricSample, now = sample.timestamp, scopeKey = rule.id): Promise<RuleEvaluation> {
-    validateRule(rule)
-    validateMetricSample(sample)
-    if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new ValidationError('Evaluation time must be a valid date')
-    return this.stateStore.transact<RuleEvaluation>(scopeKey, previousState => {
-      if (previousState?.lastSampleAt && sample.timestamp < previousState.lastSampleAt) {
-        return { state: previousState, result: { matched: false, activeSince: previousState.activeSince, reason: 'Out-of-order sample ignored' } }
-      }
-      if (sample.metric !== rule.metric) return { state: undefined, result: { matched: false, reason: 'Metric does not match rule' } }
-      if (!evaluateCondition(rule.operator, sample.value, rule.threshold)) return { state: { lastSampleAt: sample.timestamp, triggered: false }, result: { matched: false, reason: 'Condition is not satisfied' } }
-
-      const since = previousState?.activeSince ?? sample.timestamp
-      const alreadyTriggered = previousState?.triggered ?? false
-      const durationSatisfied = (now.getTime() - since.getTime()) / 1000 >= rule.duration
-      const matched = durationSatisfied && !alreadyTriggered
-      const state = { activeSince: since, lastSampleAt: sample.timestamp, triggered: alreadyTriggered || matched }
-      const reason = matched
-        ? 'Condition and duration are satisfied; alert triggered'
-        : alreadyTriggered && durationSatisfied
-          ? 'Condition remains satisfied; alert was already triggered'
-          : 'Condition is satisfied but duration is not complete'
-      return { state, result: { matched, activeSince: since, reason } }
-    })
+    return this.stateStore.transact(scopeKey, previousState => evaluateRuleTransition(rule, sample, previousState, now))
   }
   async clear(scopeKey: string): Promise<void> { await this.stateStore.clear(scopeKey) }
 }

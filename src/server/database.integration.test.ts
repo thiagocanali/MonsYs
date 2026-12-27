@@ -30,6 +30,7 @@ describe.skipIf(!connectionString)('PostgreSQL authenticated operational flow', 
     const url = new URL(connectionString!)
     if (!['localhost', '127.0.0.1'].includes(url.hostname)) throw new Error('Integration tests require disposable local PostgreSQL')
     process.env.DATABASE_URL = connectionString
+    process.env.RULE_EVALUATION_PERSISTENCE = 'postgres'
     process.env.BETTER_AUTH_URL = origin
     process.env.BETTER_AUTH_SECRET = 'disposable-integration-test-secret-32-characters'
     pool = new Pool({ connectionString })
@@ -194,6 +195,76 @@ describe.skipIf(!connectionString)('PostgreSQL authenticated operational flow', 
     expect((await secondList.json()).some((item: { id: string }) => item.id === firstId)).toBe(false)
     expect((await agents(request('agents', { organizationId: firstId, deviceId: 'foreign-device' }, secondCookie))).status).toBe(403)
     expect((await operations(request(`operations?organizationId=${firstId}`, undefined, secondCookie))).status).toBe(403)
+  })
+
+  it('commits telemetry, rule state, event, incident and timeline exactly once on retry', async () => {
+    // The preceding authorization test intentionally downgraded this member to VIEWER.
+    // Restore the fixture's write role explicitly before exercising ingestion.
+    await pool.query("UPDATE organization_members SET role='ADMIN' WHERE organization_id=$1 AND user_id=$2", [organizationId, userId])
+    const suffix = crypto.randomUUID()
+    const sampleId = `atomic-${suffix}`
+    const rule = {
+      id: `atomic-rule-${suffix}`, name: 'Atomic CPU alert', metric: 'cpu_usage',
+      operator: '>' as const, threshold: 90, duration: 0, severity: 'WARNING' as const,
+    }
+    const body = {
+      type: 'telemetry', id: sampleId, organizationId, deviceId: 'atomic-device',
+      metric: 'cpu_usage', value: 99, rule,
+    }
+    const first = await operations(request('operations', body))
+    expect(first.status).toBe(201)
+    const firstPayload = await first.json()
+    expect(firstPayload).toMatchObject({ duplicate: false, evaluation: { matched: true } })
+    expect(firstPayload.event).toBeDefined()
+    expect(firstPayload.incident).toBeDefined()
+    expect(firstPayload.timeline).toHaveLength(2)
+
+    const retry = await operations(request('operations', body))
+    expect(retry.status).toBe(200)
+    expect(await retry.json()).toMatchObject({ duplicate: true })
+
+    const [samples, events, incidents, timeline] = await Promise.all([
+      pool.query('SELECT count(*)::int AS count FROM telemetry_samples WHERE organization_id=$1 AND id=$2', [organizationId, sampleId]),
+      pool.query('SELECT count(*)::int AS count FROM events WHERE organization_id=$1 AND rule_id=$2', [organizationId, rule.id]),
+      pool.query('SELECT count(*)::int AS count FROM incidents WHERE organization_id=$1 AND id=$2', [organizationId, firstPayload.incident.id]),
+      pool.query('SELECT count(*)::int AS count FROM timeline_entries WHERE incident_id=$1', [firstPayload.incident.id]),
+    ])
+    expect(samples.rows[0].count).toBe(1)
+    expect(events.rows[0].count).toBe(1)
+    expect(incidents.rows[0].count).toBe(1)
+    expect(timeline.rows[0].count).toBe(2)
+  })
+
+  it('rolls back telemetry and rule state when incident persistence fails', async () => {
+    const suffix = crypto.randomUUID()
+    const sampleId = `atomic-rollback-${suffix}`
+    const ruleId = `atomic-rollback-rule-${suffix}`
+    const title = `Atomic rollback ${suffix}`
+    await pool.query(`
+      CREATE OR REPLACE FUNCTION public.reject_atomic_ingestion_test()
+      RETURNS trigger LANGUAGE plpgsql AS $function$
+      BEGIN
+        IF NEW.title = '${title}' THEN RAISE EXCEPTION 'forced atomic ingestion failure'; END IF;
+        RETURN NEW;
+      END;
+      $function$;
+    `)
+    await pool.query('CREATE TRIGGER reject_atomic_ingestion_test BEFORE INSERT ON public.events FOR EACH ROW EXECUTE FUNCTION public.reject_atomic_ingestion_test()')
+    try {
+      const response = await operations(request('operations', {
+        type: 'telemetry', id: sampleId, organizationId, deviceId: 'atomic-rollback-device',
+        metric: 'cpu_usage', value: 99,
+        rule: { id: ruleId, name: title, metric: 'cpu_usage', operator: '>' as const, threshold: 90, duration: 0, severity: 'CRITICAL' as const },
+      }))
+      expect(response.status).toBe(500)
+      const sample = await pool.query('SELECT 1 FROM telemetry_samples WHERE organization_id=$1 AND id=$2', [organizationId, sampleId])
+      const state = await pool.query('SELECT 1 FROM rule_evaluation_states WHERE scope_key=$1', [JSON.stringify([organizationId, 'atomic-rollback-device', ruleId])])
+      expect(sample.rowCount).toBe(0)
+      expect(state.rowCount).toBe(0)
+    } finally {
+      await pool.query('DROP TRIGGER IF EXISTS reject_atomic_ingestion_test ON public.events')
+      await pool.query('DROP FUNCTION IF EXISTS public.reject_atomic_ingestion_test()')
+    }
   })
 
   it('persists and serializes rule evaluation state across engine instances', async () => {

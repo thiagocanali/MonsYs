@@ -8,6 +8,7 @@ import { saveHeartbeat } from '../src/server/heartbeat-repository.js'
 import { requireOrganizationAccess } from '../src/server/tenant-auth.js'
 import {
   getIncidentDetails,
+  ingestTelemetryWithRule,
   listAuditLogs,
   listIncidents,
   listTelemetrySamples,
@@ -112,6 +113,19 @@ export async function handler(request: Request): Promise<Response> {
         value,
         recordedAt,
       }
+
+      // In PostgreSQL mode, sample, state transition, event, incident and
+      // timeline must commit together. The sample ID is the retry boundary.
+      if (payload.rule && process.env.RULE_EVALUATION_PERSISTENCE === 'postgres') {
+        const result = await ingestTelemetryWithRule(
+          sample,
+          payload.rule as Rule,
+          createRuleEvaluationScopeKey(normalizedOrganizationId, normalizedDeviceId, (payload.rule as Rule).id),
+        )
+        if (result.duplicate) return Response.json({ sample, duplicate: true }, { status: 200 })
+        return Response.json(result, { status: 201 })
+      }
+
       const inserted = await saveTelemetrySample(sample)
       if (!inserted) return Response.json({ sample, duplicate: true }, { status: 200 })
 
