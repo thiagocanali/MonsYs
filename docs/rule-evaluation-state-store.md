@@ -39,7 +39,7 @@ The adapter already exists in `src/server/rule-evaluation-state-store.ts` and it
 
 As inspected on 2026-11-21, the dedicated MonsYs Neon database has the first 16 tables but lacks `rule_evaluation_states`. Apply only the pending migration in isolated staging, then inject `DATABASE_CHECK_URL` and run `npm run db:check`. Exit 0 confirms the inspected schema/access prerequisites, not a full application or production approval. Test the authenticated ingestion and concurrent evaluation flow before changing the runtime flag.
 
-State persistence is transactional per scope; telemetry insertion and incident persistence are still separate transactions in the API. This adapter alone does not guarantee atomic ingestion or retry recovery. See [the current resumption report](./project-resumption-2026-11-21.md).
+State persistence is transactional per scope. For the canonical `POST /api/operations` payload with `type: telemetry`, a `rule`, and `RULE_EVALUATION_PERSISTENCE=postgres`, the repository now exposes an atomic path that commits the telemetry sample, rule-state transition, event, incident and timeline together. The telemetry sample ID is the idempotency boundary: retries return the duplicate result without advancing state or creating another incident. The legacy rule/sample payload and the in-memory fallback are not covered by this transaction. This feature remains opt-in and must not be enabled in a hosted environment until the exact runtime database, schema and restricted connection role are validated. See [the current resumption report](./project-resumption-2026-11-21.md).
 
 
 ## Gates separados de prontidão (Ciclo 12)
