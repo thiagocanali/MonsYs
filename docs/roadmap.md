@@ -14,7 +14,9 @@ Este roadmap é uma sequência de entregas verificáveis, não uma promessa de p
 - [ ] Validar ambiente de homologação e banco alvo sem tocar em produção.
 - [ ] Mapear riscos restantes de autorização e integridade referencial multi-tenant.
 
-**Evidência de ambiente (2026-12-27):** o endpoint público de health retornou HTTP 200 e confirmou uma consulta ao banco do runtime. Entretanto, não foi possível provar que o banco Neon monsys inspecionado é o destino exato do DATABASE_URL da Vercel; nessa branch Neon, rule_evaluation_states não existe e a branch padrão consta como arquivada. Consulte [validação do runtime e banco](./environment-validation-2026-12-27.md). Nenhuma migration ou alteração remota foi executada.
+**Evidência inicial de ambiente (2026-12-27):** o endpoint público de health retornou HTTP 200 e confirmou uma consulta ao banco do runtime. A investigação inicial examinou outro projeto Neon (`noisy-feather-61781482`) e, naquele momento, não havia evidência suficiente para relacioná-lo ao runtime. Essa constatação foi superada pela reconciliação registrada no relatório abaixo.
+
+**Evidência atual do banco de produção (2026-12-27):** a documentação do ciclo 15 e a consulta read-only à branch Neon protegida da Vercel identificam o projeto `young-fire-17647818`, branch `br-falling-paper-b7ipzjfn`, database `neondb`. A role observada é `neondb_owner` com `BYPASSRLS`; RLS está desabilitada nas 17 tabelas, não há políticas nem foreign keys no schema consultado e `rule_evaluation_states` não existe. Não foram observados grants de tabela para `PUBLIC`, `anon` ou `authenticated`; não concluir exposição pública direta apenas pela ausência de RLS. Ver [diagnóstico read-only do banco de produção](./production-db-readonly-findings-2026-12-27.md). Nenhuma escrita ou alteração remota foi executada.
 
 **Saída:** arquitetura documentada, fluxo local reproduzível e lista objetiva de bloqueios de homologação.
 
