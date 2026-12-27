@@ -28,6 +28,7 @@ describe('operations API authorization boundary', () => {
     saveHeartbeat.mockReset().mockResolvedValue([])
     saveTelemetrySample.mockReset().mockResolvedValue(true)
     ingestTelemetryWithRule.mockReset()
+    delete process.env.RULE_EVALUATION_PERSISTENCE
   })
 
   it('returns 401 before reading operation data without a session', async () => {
