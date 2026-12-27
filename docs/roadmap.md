@@ -14,6 +14,8 @@ Este roadmap é uma sequência de entregas verificáveis, não uma promessa de p
 - [ ] Validar ambiente de homologação e banco alvo sem tocar em produção.
 - [ ] Mapear riscos restantes de autorização e integridade referencial multi-tenant.
 
+**Evidência de ambiente (2026-12-27):** o endpoint público de health retornou HTTP 200 e confirmou uma consulta ao banco do runtime. Entretanto, não foi possível provar que o banco Neon monsys inspecionado é o destino exato do DATABASE_URL da Vercel; nessa branch Neon, rule_evaluation_states não existe e a branch padrão consta como arquivada. Consulte [validação do runtime e banco](./environment-validation-2026-12-27.md). Nenhuma migration ou alteração remota foi executada.
+
 **Saída:** arquitetura documentada, fluxo local reproduzível e lista objetiva de bloqueios de homologação.
 
 ## Marco 1 — Event Management confiável
