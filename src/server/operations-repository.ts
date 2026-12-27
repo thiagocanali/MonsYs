@@ -1,7 +1,8 @@
 import type { PoolClient } from 'pg'
 import { databasePool as pool } from './database.js'
-import type { Event } from '../domain/rules.js'
-import type { Action, ActionResult, Agent, Incident, Runbook, TimelineEntry } from '../domain/operations.js'
+import { createEvent, evaluateRuleTransition, type Event, type Rule, type RuleEvaluation } from '../domain/rules.js'
+import { OperationsWorkflow, type Action, type ActionResult, type Agent, type Incident, type Runbook, type TimelineEntry } from '../domain/operations.js'
+import { PostgresRuleEvaluationStateStore } from './rule-evaluation-state-store.js'
 
 
 function eventRow(event: Event) {
@@ -27,6 +28,73 @@ export async function saveTelemetrySample(sample: TelemetrySampleRecord) {
     [sample.id, sample.organizationId, sample.deviceId, sample.metric, sample.value, sample.recordedAt],
   )
   return result.rowCount === 1
+}
+
+export interface AtomicTelemetryIngestionResult {
+  duplicate: boolean
+  sample: TelemetrySampleRecord
+  evaluation?: RuleEvaluation
+  event?: Event
+  incident?: Incident
+  timeline?: TimelineEntry[]
+}
+
+/**
+ * Persists telemetry, the rule-state transition and any resulting
+ * event/incident/timeline in one transaction. Retrying the same sample ID
+ * cannot advance the rule twice or create a second incident.
+ */
+export async function ingestTelemetryWithRule(
+  sample: TelemetrySampleRecord,
+  rule: Rule,
+  scopeKey: string,
+): Promise<AtomicTelemetryIngestionResult> {
+  const store = new PostgresRuleEvaluationStateStore(pool)
+  return store.transactWithEffect(scopeKey, async (current, client) => {
+    const inserted = await client.query(
+      'INSERT INTO telemetry_samples (id, organization_id, device_id, metric, value, recorded_at) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (organization_id, id) DO NOTHING RETURNING id',
+      [sample.id, sample.organizationId, sample.deviceId, sample.metric, sample.value, sample.recordedAt],
+    )
+    if (inserted.rowCount !== 1) {
+      return { state: current, result: { duplicate: true, sample } }
+    }
+
+    const mutation = evaluateRuleTransition(
+      rule,
+      { metric: sample.metric, value: sample.value, timestamp: sample.recordedAt },
+      current,
+      sample.recordedAt,
+    )
+
+    let event: Event | undefined
+    let incident: Incident | undefined
+    let timeline: TimelineEntry[] | undefined
+    if (mutation.result.matched) {
+      event = createEvent(rule, sample.organizationId, sample.deviceId, {
+        metric: sample.metric,
+        value: sample.value,
+        timestamp: sample.recordedAt,
+      })
+      const workflow = new OperationsWorkflow()
+      incident = workflow.createIncident(event)
+      timeline = workflow.timeline
+      await insertEvent(client, event)
+      await insertIncident(client, incident)
+      for (const entry of timeline) await insertTimeline(client, entry)
+    }
+
+    return {
+      state: mutation.state,
+      result: {
+        duplicate: false,
+        sample,
+        evaluation: mutation.result,
+        ...(event ? { event } : {}),
+        ...(incident ? { incident } : {}),
+        ...(timeline ? { timeline } : {}),
+      },
+    }
+  })
 }
 
 export async function listTelemetrySamples(organizationId: string, deviceId: string, metric?: string) {
