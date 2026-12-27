@@ -19,7 +19,7 @@ Este roadmap é uma sequência de entregas verificáveis, não uma promessa de p
 ## Marco 1 — Event Management confiável
 - [ ] Definir contrato canônico de evento e versionamento.
 - [ ] Normalizar origem, cliente, ativo, serviço, categoria e severidade.
-- [ ] Implementar idempotência por ID de amostra e transação atômica de telemetria + estado de regra + evento + incidente + timeline no fluxo canônico com persistência PostgreSQL habilitada (implementação submetida; aguardando CI).
+- [x] Implementar idempotência por ID de amostra e transação atômica de telemetria + estado de regra + evento + incidente + timeline no fluxo canônico com persistência PostgreSQL habilitada (PR #61 integrada; CI completo aprovado, incluindo PostgreSQL 17 e smoke test Docker).
 - [ ] Estender a mesma garantia ao payload legado e ao modo em memória, ou retirar formalmente o caminho legado após migração compatível.
 - [ ] Separar evento de incidente e formalizar transições de estado.
 - [ ] Substituir associações frágeis por relacionamentos relacionais quando necessário.
