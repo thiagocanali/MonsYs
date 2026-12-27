@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { requireOrganizationAccess, authenticateAgent, saveHeartbeat, saveTelemetrySample } = vi.hoisted(() => ({ requireOrganizationAccess: vi.fn(), authenticateAgent: vi.fn(), saveHeartbeat: vi.fn().mockResolvedValue([]), saveTelemetrySample: vi.fn().mockResolvedValue(true) }))
+const { requireOrganizationAccess, authenticateAgent, saveHeartbeat, saveTelemetrySample, ingestTelemetryWithRule } = vi.hoisted(() => ({ requireOrganizationAccess: vi.fn(), authenticateAgent: vi.fn(), saveHeartbeat: vi.fn().mockResolvedValue([]), saveTelemetrySample: vi.fn().mockResolvedValue(true), ingestTelemetryWithRule: vi.fn() }))
 
 vi.mock('../src/server/agent-auth.js', () => ({ authenticateAgent }))
 vi.mock('../src/server/heartbeat-repository.js', () => ({ saveHeartbeat }))
@@ -16,6 +16,7 @@ vi.mock('../src/server/operations-repository.js', () => ({
   listTelemetrySamples: vi.fn(),
   saveEventIncident: vi.fn(),
   saveTelemetrySample,
+  ingestTelemetryWithRule,
 }))
 
 import { handler } from './operations.js'
@@ -26,6 +27,7 @@ describe('operations API authorization boundary', () => {
     authenticateAgent.mockReset()
     saveHeartbeat.mockReset().mockResolvedValue([])
     saveTelemetrySample.mockReset().mockResolvedValue(true)
+    ingestTelemetryWithRule.mockReset()
   })
 
   it('returns 401 before reading operation data without a session', async () => {
@@ -92,6 +94,33 @@ describe('operations API authorization boundary', () => {
       'host-a',
       expect.objectContaining({ organizationId: 'org-a', metrics: { cpu: 1, memory: 2, disk: 3 } }),
     )
+  })
+
+  it('uses the atomic PostgreSQL ingestion path when rule persistence is enabled', async () => {
+    process.env.RULE_EVALUATION_PERSISTENCE = 'postgres'
+    requireOrganizationAccess.mockResolvedValue({ session: { user: { id: 'user-a' } }, role: 'OPERATOR' })
+    ingestTelemetryWithRule.mockResolvedValueOnce({
+      duplicate: false,
+      sample: { id: 'sample-1', organizationId: 'org-a', deviceId: 'device-a', metric: 'cpu_usage', value: 95, recordedAt: new Date('2026-01-01T00:00:00Z') },
+      evaluation: { matched: true, reason: 'triggered' },
+      event: { id: 'event-1' },
+      incident: { id: 'incident-1' },
+      timeline: [],
+    })
+
+    const response = await handler(new Request('http://localhost/api/operations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', origin: 'http://localhost' },
+      body: JSON.stringify({
+        type: 'telemetry', id: 'sample-1', organizationId: 'org-a', deviceId: 'device-a',
+        metric: 'cpu_usage', value: 95,
+        rule: { id: 'cpu', name: 'CPU alta', metric: 'cpu_usage', operator: '>', threshold: 90, duration: 0, severity: 'WARNING' },
+      }),
+    }))
+
+    expect(response.status).toBe(201)
+    expect(ingestTelemetryWithRule).toHaveBeenCalledOnce()
+    expect(saveTelemetrySample).not.toHaveBeenCalled()
   })
 
   it('rejects a malformed rule before persisting its telemetry sample', async () => {
